@@ -2,9 +2,6 @@
 
 #include "Assets/ParticleEffect.h"
 
-class ParticleAsset;
-class ShaderRuntime;
-
 // 粒（64バイト）
 struct GPUParticle
 {
@@ -156,20 +153,6 @@ public:
 
 	void Release();
 
-	// エミッタ操作
-	int  AddEmitter(const EmitterData& e);   // 追加して emitterId を返す（-1=満杯）
-	void RemoveEmitter(int id);              // 無効化
-	void Emit(int id);                       // ワンショット発火
-	void SetEmitterPos(int id, const DirectX::XMFLOAT3& pos);
-	void SetEmitterTarget(int id, const DirectX::XMFLOAT3& target);
-	EmitterData* GetEmitter(int id);              // 直接いじる用
-	const EmitterData* GetEmitter(int id) const;  // 読むだけの用
-
-	void ResetParticles();   // 粒と履歴を全消去
-
-	// 起動時に seconds 秒ぶん空回しして、最初から定常状態にする（動いている全エミッタ）
-	void Prewarm(float seconds, float step = 0.0f);
-
 	// 容量の使用状況（デバッグ表示用）
 	struct Stats
 	{
@@ -178,12 +161,10 @@ public:
 		int maxEmitters = 0;
 		int droppedEmitters = 0;   // 満杯で作れなかった累計
 		int liveEffects = 0;       // 動いているエフェクト数
-		int prewarmSteps = 0;      // 直近の Prewarm の刻み数
 	};
 	Stats GetStats() const;
 
 	// ---- エフェクト（複数レイヤー・バースト・移動パス）----
-	bool LoadEffect(const std::string& name, const std::string& path);
 	// フォルダ内の全エフェクトをロード（再帰的にサブフォルダも探索）
 	int LoadEffectFolder(const std::string& folder, bool recursive = true);
 	
@@ -202,15 +183,8 @@ public:
 	// 全エフェクトを止める
 	int StopAllEffects();
 
-	// 登録済みの種類名を全部返す（デバッグ表示・一覧用）
-	std::vector<std::string> GetEffectNames() const;
-
+	// エディタから届いた JSON でエフェクトを差し替え、再生中のものも作り直す
 	void ApplyAssetFromString(const std::string& jsonStr);
-
-	void SetBlendMode(bool additive) { m_additiveMode = additive; }
-
-	void SetExposure(float e) { m_exposure = e; }
-	float GetExposure() const { return m_exposure; }
 
 private:
 
@@ -230,6 +204,12 @@ private:
 	static constexpr float kTrailInterval = 1.0f / 30.0f;   // 履歴を刻む間隔
 	static constexpr float kRecycleMargin = 0.5f;           // 粒の寿命が尽きてから枠を回収するまでの余裕（秒）
 	static constexpr float kStopFadeTime  = 3.0f;           // StopEffect 後に残りの粒を生かしておく時間（秒）
+
+	// 空き枠にエミッタを追加して番号を返す（満杯なら -1）
+	int AddEmitter(const EmitterData& e);
+
+	// 1ファイル分のエフェクトを読み込む（name が空ならファイル名から決める）
+	bool LoadEffect(const std::string& name, const std::string& path);
 
 	bool CreateParticleBuffer();
 	bool CreateHistoryBuffer();
@@ -294,7 +274,6 @@ private:
 	std::vector<uint32_t>            m_trailList;
 	std::vector<float>               m_aliveTimer;   // 放出を止めてから粒が消えるまでの残り時間
 	int m_droppedEmitters = 0;
-	int m_lastPrewarmSteps = 0;
 
 	// シェーダ
 	ComPtr<ID3D11ComputeShader> m_updateCS;
@@ -309,7 +288,6 @@ private:
 
 	// ステート
 	ComPtr<ID3D11BlendState>        m_additiveBlend;
-	ComPtr<ID3D11BlendState>        m_alphaBlend;
 	ComPtr<ID3D11RasterizerState>   m_rasterState;
 	ComPtr<ID3D11DepthStencilState> m_depthState;
 	ComPtr<ID3D11SamplerState>      m_sampler;
@@ -317,8 +295,6 @@ private:
 	// 共通のCBの土台
 	GPUParticleCB m_lastCB = {};
 	float m_lastTime = 0.0f;
-
-	std::map<std::string, ParticleAsset> m_types;
 
 	// ---- 1エフェクト分の情報 ----
 	struct EffectInstance
@@ -334,12 +310,6 @@ private:
 		DirectX::XMFLOAT3 axisY{ 0, 1, 0 };
 		DirectX::XMFLOAT3 axisZ{ 0, 0, 1 };
 		float scale = 1.0f;
-
-		bool overridePath = false;
-		bool overrideRadius = false;
-		float radius = 1.0f;
-		float pathTime = 0.0f;
-		DirectX::XMFLOAT3 pathEnd{ 0,0,0 };
 		DirectX::XMFLOAT3 angle = { 0.0f, 0.0f, 0.0f };
 
 		struct LayerRt
@@ -382,10 +352,7 @@ private:
 	// タイミング
 	struct EmitterRuntime
 	{
-		bool  isOneShot = false;   // ワンショットか
 		float elapsed = 0.0f;      // 発火からの経過時間
-		float lifeMax = 0.0f;      // この時間を超えたら回収
-
 		float delay = 0.0f;        // 放出開始までの待ち
 		float duration = 0.0f;     // 放出し続ける長さ（0 = 無限）
 		bool  looping = true;      // duration 経過後に繰り返すか
@@ -394,11 +361,8 @@ private:
 	};
 	std::vector<EmitterRuntime> m_emitterRuntimes;
 
-	bool m_additiveMode = true;
-
 	std::vector<std::string> m_emitterTypeNames;
 
-	float m_exposure = 1.0f;
 	float m_lastNearZ = 0.01f;
 	float m_lastFarZ = 2000.0f;
 

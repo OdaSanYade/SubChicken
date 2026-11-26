@@ -106,7 +106,5 @@ struct ParticleAsset
 	int   looping = 1;
 	float prewarm = 0.0f;
 
-	bool LoadFromFile(const std::string& path);
 	bool LoadFromString(const std::string& jsonStr);
-	std::string ToJsonString() const;
 };

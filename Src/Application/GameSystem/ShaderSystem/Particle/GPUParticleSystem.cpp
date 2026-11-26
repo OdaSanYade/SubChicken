@@ -1,7 +1,6 @@
 ﻿#include "GPUParticleSystem.h"
 #include "Assets/ParticleAsset.h"
 #include "Assets/ParticleAssetApply.h"
-#include "../Shaders/ShaderRuntime.h"
 
 #include "Shader/ParticleCS.shaderInc"
 #include "Shader/ParticlePS.shaderInc"
@@ -275,28 +274,6 @@ bool GPUParticleSystem::CreateHistoryBuffer()
 	return SUCCEEDED(device->CreateShaderResourceView(m_historyBuffer.Get(), &sd, &m_historySRV));
 }
 
-// 粒と履歴を全消去（エディタの Restart 用）
-void GPUParticleSystem::ResetParticles()
-{
-	ID3D11DeviceContext* context = KdDirect3D::Instance().WorkDevContext();
-	if (!context) return;
-
-	if (m_particleBuffer)
-	{
-		const std::vector<GPUParticle> zero = MakeDeadParticles(kTotalParticles);
-		context->UpdateSubresource(m_particleBuffer.Get(), 0, nullptr, zero.data(), 0, 0);
-	}
-
-	if (m_historyBuffer)
-	{
-		std::vector<DirectX::XMFLOAT4> zero(kTotalParticles * kTrailPoints, { 0,0,0,0 });
-		context->UpdateSubresource(m_historyBuffer.Get(), 0, nullptr, zero.data(), 0, 0);
-	}
-
-	m_trailCursor = 0;
-	m_trailTimer = 0.0f;
-}
-
 // トレイル描画用VS（本体VSとは別。履歴バッファを読む）
 bool GPUParticleSystem::CreateTrailShader()
 {
@@ -323,18 +300,6 @@ bool GPUParticleSystem::CreateBlendState()
 	desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
 	desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
 	if (FAILED(device->CreateBlendState(&desc, &m_additiveBlend)))
-		return false;
-
-	D3D11_BLEND_DESC alpha = {};
-	alpha.RenderTarget[0].BlendEnable = TRUE;
-	alpha.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
-	alpha.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;  
-	alpha.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-	alpha.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-	alpha.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
-	alpha.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-	alpha.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-	if (FAILED(device->CreateBlendState(&alpha, &m_alphaBlend)))
 		return false;
 
 	return true;
@@ -443,42 +408,6 @@ int GPUParticleSystem::AddEmitter(const EmitterData& e)
 	return -1;
 }
 
-void GPUParticleSystem::RemoveEmitter(int id)
-{
-	if (id < 0 || id >= kMaxEmitters) return;
-	m_emitters[id].active = EmitterData::kInactive;
-}
-
-void GPUParticleSystem::Emit(int id)
-{
-	if (id < 0 || id >= kMaxEmitters) return;
-	m_emitters[id].emitTrigger = 1;   // 次のUpdateで発火、その後リセット
-}
-
-void GPUParticleSystem::SetEmitterPos(int id, const DirectX::XMFLOAT3& pos)
-{
-	if (id < 0 || id >= kMaxEmitters) return;
-	m_emitters[id].pos = pos;
-}
-
-void GPUParticleSystem::SetEmitterTarget(int id, const DirectX::XMFLOAT3& target)
-{
-	if (id < 0 || id >= kMaxEmitters) return;
-	m_emitters[id].targetPos = target;
-}
-
-const EmitterData* GPUParticleSystem::GetEmitter(int id) const
-{
-	if (id < 0 || id >= kMaxEmitters) return nullptr;
-	return &m_emitters[id];
-}
-
-EmitterData* GPUParticleSystem::GetEmitter(int id)
-{
-	if (id < 0 || id >= kMaxEmitters) return nullptr;
-	return &m_emitters[id];
-}
-
 // タイミング制御
 void GPUParticleSystem::UpdateEmitterTiming(float dt)
 {
@@ -488,16 +417,6 @@ void GPUParticleSystem::UpdateEmitterTiming(float dt)
 		EmitterRuntime& rt = m_emitterRuntimes[i];
 
 		rt.elapsed += dt;
-
-		if (rt.isOneShot)
-		{
-			if (rt.elapsed > rt.lifeMax + kRecycleMargin)
-			{
-				m_emitters[i].active = EmitterData::kInactive;   // 回収
-				rt.isOneShot = false;
-			}
-			continue;
-		}
 
 		// delay が過ぎるまでは放出しない
 		if (!rt.started)
@@ -708,8 +627,7 @@ void GPUParticleSystem::Render(ID3D11RenderTargetView* rtv,
 	context->RSSetViewports(1, &vp);
 
 	float blendFactor[4] = { 0, 0, 0, 0 };
-	ID3D11BlendState* blend = m_additiveMode ? m_additiveBlend.Get() : m_alphaBlend.Get();
-	context->OMSetBlendState(blend, blendFactor, 0xFFFFFFFF);
+	context->OMSetBlendState(m_additiveBlend.Get(), blendFactor, 0xFFFFFFFF);
 
 	context->GSSetShader(nullptr, nullptr, 0);
 	context->HSSetShader(nullptr, nullptr, 0);
@@ -807,7 +725,6 @@ void GPUParticleSystem::Release()
 	m_rasterState.Reset();
 	m_depthState.Reset();
 	m_sampler.Reset();
-	m_alphaBlend.Reset();
 	m_activeListBuffer.Reset();
 	m_activeListSRV.Reset();
 	m_trailListBuffer.Reset();
@@ -835,19 +752,9 @@ static EmitterData MakeEmitterFromAsset(const ParticleAsset& a)
 	return e;
 }
 
-// 起動時に seconds 秒ぶん空回しして、最初から定常状態にする（動いている全エミッタ）
-void GPUParticleSystem::Prewarm(float seconds, float step)
-{
-	std::vector<int> ids;
-	for (int i = 0; i < kMaxEmitters; ++i)
-		if (m_emitters[i].active != EmitterData::kInactive) ids.push_back(i);
-	PrewarmEmitters(ids, seconds, step);
-}
-
 // 指定エミッタだけ CS を空回しする。エフェクトの時間（バースト・パス）は進めない
 void GPUParticleSystem::PrewarmEmitters(const std::vector<int>& ids, float seconds, float step)
 {
-	m_lastPrewarmSteps = 0;
 	if (seconds <= 0.0f || ids.empty() || !m_updateCS) return;
 
 	// 1フレームで止まらないよう刻み数に上限を設け、超える分は刻みを粗くする
@@ -888,7 +795,6 @@ void GPUParticleSystem::PrewarmEmitters(const std::vector<int>& ids, float secon
 		cb.trailCursor = m_trailCursor;
 		DispatchSimulation(m_prewarmListSRV.Get(), (int)list.size(), cb, nullptr);
 	}
-	m_lastPrewarmSteps = steps;
 }
 
 void GPUParticleSystem::ApplyAssetFromString(const std::string& jsonStr)
@@ -949,11 +855,6 @@ void GPUParticleSystem::ApplyAssetFromString(const std::string& jsonStr)
 		inst.oneShot = old.oneShot;
 		inst.axisX = old.axisX; inst.axisY = old.axisY; inst.axisZ = old.axisZ;
 		inst.scale = old.scale;
-		inst.overridePath = old.overridePath;
-		inst.pathEnd = old.pathEnd;
-		inst.pathTime = old.pathTime;
-		inst.overrideRadius = old.overrideRadius;
-		inst.radius = old.radius;
 	}
 
 	// 出しているエミッタも更新
@@ -1016,14 +917,6 @@ bool GPUParticleSystem::LoadEffect(const std::string& name, const std::string& p
 void GPUParticleSystem::RegisterEffect(const ParticleEffect& fx)
 {
 	m_effectTypes[fx.name] = fx;
-
-	// 単体アセット（m_types）としても先頭レイヤーを登録しておく
-	if (!fx.layers.empty())
-	{
-		ParticleAsset a = fx.layers[0].asset;
-		a.name = fx.name;
-		m_types[fx.name] = a;
-	}
 }
 
 int GPUParticleSystem::LoadEffectFolder(const std::string& folder, bool recursive)
@@ -1086,14 +979,6 @@ int GPUParticleSystem::LoadEffectFolder(const std::string& folder, bool recursiv
 	return loaded;
 }
 
-std::vector<std::string> GPUParticleSystem::GetEffectNames() const
-{
-	std::vector<std::string> out;
-	out.reserve(m_effectTypes.size());
-	for (const auto& kv : m_effectTypes) out.push_back(kv.first);
-	return out;
-}
-
 int GPUParticleSystem::SpawnEffect(const std::string& name, const DirectX::XMFLOAT3& pos,const DirectX::XMFLOAT3& angle)
 {
 	// エフェクトの情報を獲得
@@ -1149,9 +1034,7 @@ int GPUParticleSystem::SpawnEffect(const std::string& name, const DirectX::XMFLO
 
 		// タイミング情報
 		EmitterRuntime& rt = m_emitterRuntimes[id];
-		rt.isOneShot = false;
 		rt.elapsed = 0.0f;
-		rt.lifeMax = L.asset.lifeMax;
 		rt.delay = L.asset.delay;
 		rt.duration = L.asset.duration;
 		rt.looping = (L.asset.looping != 0);
@@ -1204,7 +1087,6 @@ GPUParticleSystem::Stats GPUParticleSystem::GetStats() const
 	st.trailEmitters = (int)m_trailList.size();
 	st.maxEmitters = kMaxEmitters;
 	st.droppedEmitters = m_droppedEmitters;
-	st.prewarmSteps = m_lastPrewarmSteps;
 	for (const auto& inst : m_effectInstances)
 		if (inst.active) ++st.liveEffects;
 	return st;
@@ -1262,7 +1144,6 @@ void GPUParticleSystem::UpdateEffects(float dt)
 			e.emitAxisY = inst.axisY;
 			e.emitAxisZ = inst.axisZ;
 			e.emitScale = inst.scale;
-			if (inst.overrideRadius) e.shapeRadius = inst.radius;
 			e.pos = EvalLayerPos(inst, L);
 
 			FireBursts(inst.layers[li], L, inst.elapsed, e);
@@ -1280,18 +1161,8 @@ void GPUParticleSystem::UpdateEffects(float dt)
 
 DirectX::XMFLOAT3 GPUParticleSystem::EvalLayerPos(const EffectInstance& inst, const ParticleLayer& layer)
 {
-	// 移動パス上の現在位置（上書き指定があれば pathEnd へ直線移動）
-	DirectX::XMFLOAT3 pk;
-	if (inst.overridePath)
-	{
-		float t = (inst.pathTime > 0.0f) ? (inst.elapsed / inst.pathTime) : 1.0f;
-		if (t > 1.0f) t = 1.0f;
-		pk = { inst.pathEnd.x * t, inst.pathEnd.y * t, inst.pathEnd.z * t };
-	}
-	else
-	{
-		pk = ParticleEffect::EvalPath(layer.path, inst.elapsed);
-	}
+	// 移動パス上の現在位置にレイヤーのオフセットを足す
+	const DirectX::XMFLOAT3 pk = ParticleEffect::EvalPath(layer.path, inst.elapsed);
 	const DirectX::XMFLOAT3 lo = { layer.offset.x + pk.x, layer.offset.y + pk.y, layer.offset.z + pk.z };
 
 	// ローカルのオフセットをエフェクトの向きで回す

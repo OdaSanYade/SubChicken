@@ -597,10 +597,6 @@
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\ParticleVS.hlsl" />
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\ParticlePS.hlsl" />
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\TrailParticleVS.hlsl" />
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\CompositeVS.hlsl" />
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\CompositePS.hlsl" />
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\ToneVS.hlsl" />
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\TonePS.hlsl" />
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\TrailRender\Shader\TrailVS.hlsl" />
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\TrailRender\Shader\TrailPS.hlsl" />
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\X-RayRender\Shader\XRayPS.hlsl" />

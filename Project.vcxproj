@@ -695,22 +695,6 @@
       <VariableName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">ShadowVS</VariableName>
       <VariableName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">ShadowVS</VariableName>
     </FxCompile>
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\CompositePS.hlsl">
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">CompositePS</VariableName>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">CompositePS</VariableName>
-    </FxCompile>
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\CompositeVS.hlsl">
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">CompositeVS</VariableName>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">CompositeVS</VariableName>
-    </FxCompile>
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\ParticleCS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Compute</ShaderType>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
@@ -738,22 +722,6 @@
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
       <VariableName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">ParticleVS</VariableName>
       <VariableName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">ParticleVS</VariableName>
-    </FxCompile>
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\TonePS.hlsl">
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">TonePS</VariableName>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">TonePS</VariableName>
-    </FxCompile>
-    <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\ToneVS.hlsl">
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">ToneVS</VariableName>
-      <VariableName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">ToneVS</VariableName>
     </FxCompile>
     <FxCompile Include="Src\Application\GameSystem\ShaderSystem\Particle\Shader\TrailParticleVS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>

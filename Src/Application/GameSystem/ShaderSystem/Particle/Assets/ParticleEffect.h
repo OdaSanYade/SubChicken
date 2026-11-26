@@ -31,11 +31,9 @@ struct ParticleEffect
 {
 	std::string name = "effect";
 	std::vector<ParticleLayer> layers;
-	DirectX::XMFLOAT3 angle = { 0.0f, 0.0f, 0.0f };
 
 	bool LoadFromFile(const std::string& path);
 	bool LoadFromString(const std::string& jsonStr);
-	std::string ToJsonString() const;
 
 	// 完全に消えるまでの目安（ワンショットの回収に使う）
 	float TotalDuration() const;

@@ -100,25 +100,6 @@ static void LayerFromJson(const nlohmann::json& j, ParticleLayer& L)
 	}
 }
 
-static nlohmann::json LayerToJson(const ParticleLayer& L)
-{
-	// ParticleAsset の出力（name / texture / params）を土台にする
-	nlohmann::json j = nlohmann::json::parse(L.asset.ToJsonString());
-	j["name"] = L.name;
-	j["enabled"] = L.enabled;
-	j["offset"] = { L.offset.x, L.offset.y, L.offset.z };
-
-	j["bursts"] = nlohmann::json::array();
-	for (const auto& b : L.bursts)
-		j["bursts"].push_back({ { "time", b.time }, { "count", b.count } });
-
-	j["path"] = nlohmann::json::array();
-	for (const auto& k : L.path)
-		j["path"].push_back({ { "time", k.time },
-							  { "pos", { k.pos.x, k.pos.y, k.pos.z } } });
-	return j;
-}
-
 //------------------------------------------------------------------------------
 bool ParticleEffect::LoadFromString(const std::string& jsonStr)
 {
@@ -158,15 +139,4 @@ bool ParticleEffect::LoadFromFile(const std::string& path)
 	if (!f) return false;
 	std::stringstream ss; ss << f.rdbuf();
 	return LoadFromString(ss.str());
-}
-
-std::string ParticleEffect::ToJsonString() const
-{
-	nlohmann::json j;
-	j["version"] = 2;
-	j["name"] = name;
-	j["layers"] = nlohmann::json::array();
-	for (const auto& L : layers)
-		j["layers"].push_back(LayerToJson(L));
-	return j.dump(2);
 }
