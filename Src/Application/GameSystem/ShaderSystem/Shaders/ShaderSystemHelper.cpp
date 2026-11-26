@@ -197,14 +197,14 @@ namespace ShaderHelper
 
 		// DSV（深度を書く）
 		D3D11_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
-		dsvDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;   // 深度として書く
+		dsvDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
 		dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
 		if (FAILED(device->CreateDepthStencilView(outTex.Get(), &dsvDesc, &outDSV)))
 			return false;
 
 		// SRV（深度を読む）
 		D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-		srvDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;   // 深度として読む
+		srvDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
 		srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
 		srvDesc.Texture2D.MipLevels = 1;
 		if (FAILED(device->CreateShaderResourceView(outTex.Get(), &srvDesc, &outSRV)))
@@ -214,26 +214,41 @@ namespace ShaderHelper
 	}
 
 	DirectX::XMMATRIX MakeLightViewProj(const DirectX::XMFLOAT3& lightDir,
-		const DirectX::XMFLOAT3& sceneCenter, float sceneRadius)
+		const DirectX::XMFLOAT3& sceneCenter, float sceneRadius,
+		UINT shadowMapSize)
 	{
 		using namespace DirectX;
 		XMVECTOR dir = XMVector3Normalize(XMLoadFloat3(&lightDir));
 		XMVECTOR center = XMLoadFloat3(&sceneCenter);
 
-		// 光源の位置 = シーン中心から、光の逆方向に離れる
-		XMVECTOR lightPos = center + dir * sceneRadius * 2.0f;
-
-		// ビュー行列（光源から中心を見る）
 		XMVECTOR up = XMVectorSet(0, 1, 0, 0);
-		// dir が真上・真下だと up と平行になるので調整
 		if (fabsf(XMVectorGetX(XMVector3Dot(dir, up))) > 0.99f)
 			up = XMVectorSet(1, 0, 0, 0);
-		XMMATRIX view = XMMatrixLookAtLH(lightPos, center, up);
 
-		// 平行投影（シーンを覆う範囲）
+		// 原点基準で、向きだけのライトビューを作る
+		XMMATRIX lightRot = XMMatrixLookAtLH(XMVectorZero(), -dir, up);
+
+		// 中心を光空間へ変換
+		XMVECTOR centerLS = XMVector3TransformCoord(center, lightRot);
+
+		// シマ―対策：光空間XYをテクセル単位に丸める
+		const float worldUnitsPerTexel = (sceneRadius * 2.0f) / static_cast<float>(shadowMapSize);
+		XMFLOAT3 c;
+		XMStoreFloat3(&c, centerLS);
+		c.x = floorf(c.x / worldUnitsPerTexel) * worldUnitsPerTexel;
+		c.y = floorf(c.y / worldUnitsPerTexel) * worldUnitsPerTexel;
+		
+		centerLS = XMLoadFloat3(&c);
+
+		XMVECTOR snappedCenter = XMVector3TransformCoord(
+			centerLS, XMMatrixInverse(nullptr, lightRot));
+
+		XMVECTOR lightPos = snappedCenter + dir * sceneRadius * 2.0f;
+		XMMATRIX view = XMMatrixLookAtLH(lightPos, snappedCenter, up);
+
 		XMMATRIX proj = XMMatrixOrthographicLH(
-			sceneRadius * 2.0f, sceneRadius * 2.0f,   // 幅・高さ
-			0.1f, sceneRadius * 4.0f);                 // near, far
+			sceneRadius * 2.0f, sceneRadius * 2.0f,
+			0.1f, sceneRadius * 4.0f);
 
 		return view * proj;
 	}

@@ -20,17 +20,8 @@
     "PhaseFIRST": {
         "fileName": "PhaseFIRST"
     },
-    "PhaseSECOND": {
-        "fileName": "PhaseSECOND"
-    },
-    "PhaseFINAL": {
-        "fileName": "PhaseFINAL"
-    },
     "Transition": {
         "fileName": "Transition"
-    },
-    "Clear": {
-        "fileName": "Clear"
     },
     "ChickenDied": {
         "fileName": "ChickenDied"

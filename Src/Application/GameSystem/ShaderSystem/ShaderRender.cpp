@@ -254,14 +254,14 @@ void ShaderRender::Render(const std::shared_ptr<KdCamera>& _camera, const Math::
 
 	static_assert(kActiveCascades >= 1 && kActiveCascades <= ShaderHelper::kCascadeCount,
 		"kActiveCascades must be 1..kCascadeCount");
-	const float kCascadeRadius[ShaderHelper::kCascadeCount] = { 80.0f, 50.0f, 80.0f };
+	const float kCascadeRadius[ShaderHelper::kCascadeCount] = { 40.0f, 80.0f, 120.0f };
 	const int kCascadeSize[ShaderHelper::kCascadeCount] = { 2048, 1024, 512 };
 	DirectX::XMMATRIX cascadeVP[ShaderHelper::kCascadeCount];
 	float cascadeDist[ShaderHelper::kCascadeCount] = {};
 	for (int c = 0; c < kActiveCascades; ++c)
 	{
 		cascadeVP[c] = ShaderHelper::MakeLightViewProj(
-			copyLight, camPos, kCascadeRadius[c]);
+			copyLight, camPos, kCascadeRadius[c] ,kCascadeSize[c]);
 		cascadeDist[c] = kCascadeRadius[c];
 
 		//ライト視錐台
@@ -286,17 +286,12 @@ void ShaderRender::Render(const std::shared_ptr<KdCamera>& _camera, const Math::
 					m_scene->DrawAllShadow(ctx);
 			});
 	}
-	for (int c = kActiveCascades; c < ShaderHelper::kCascadeCount; ++c)
-	{
-		cascadeVP[c] = cascadeVP[0];
-		cascadeDist[c] = cascadeDist[0];
-	}
 	m_pipelines->Material()->SetCascades(cascadeVP,
 		DirectX::XMFLOAT3(cascadeDist[0], cascadeDist[1], cascadeDist[2]));
 
 	// 点光源
 	m_pipelines->Material()->SetLights(m_lightList);
-
+	
 	//フラスタム
 	DirectX::BoundingFrustum frustum(f.proj);
 	frustum.Transform(frustum, f.invView);

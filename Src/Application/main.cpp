@@ -120,7 +120,6 @@ void Application::KdPostDraw()
 	//	Time::Instance().renderPerformanceOverlay();
 	//	SceneManager::Instance().DrawDebug();
 
-
 	//	static bool showDebug = true;
 	//	static bool showKeyConfig = true;
 	//	KdInputDebugUI::DrawDebugWindow(&showDebug);

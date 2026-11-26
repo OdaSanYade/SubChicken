@@ -252,8 +252,7 @@ void main(uint3 id : SV_DispatchThreadID)
 			}
 		}
 
-        // 生成
-		float a = rand(float2(seed, 1.0)) * 6.2831853; // 方位角
+		float a = rand(float2(seed, 1.0)) * 6.2831853; 
 		float r = rand(float2(seed, 2.0)); 
 
 		float3 radialDir = float3(cos(a), 0, sin(a));

@@ -1200,9 +1200,7 @@ void ShaderRuntime::RenderShadowMapTo(ID3D11DeviceContext* ctx,
 	ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);   // 引数のdsv
 
 	ID3D11RenderTargetView* nullRTV[1] = { nullptr };
-	ctx->OMSetRenderTargets(1, nullRTV, dsv);                      // 引数のdsv
-
-	// カスケードSRVを外す（DSVとのハザード防止）
+	ctx->OMSetRenderTargets(1, nullRTV, dsv);                      
 	{
 		ID3D11ShaderResourceView* nulls[3] = { nullptr, nullptr, nullptr };
 		ctx->PSSetShaderResources(23, 3, nulls);

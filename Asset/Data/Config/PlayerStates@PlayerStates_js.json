@@ -76,7 +76,7 @@
             "minTime": 0.12,
             "buffer": 0.3,
             "params": {
-                "anim": "Atk_Combo1",
+                "anim": "Atk_Combo2",
                 "swing.asset": "Slash1",
                 "blend": 4.0,
                 "loop": 0.0,
@@ -107,10 +107,10 @@
         "Attack2": {
             "minTime": 0.12,
             "params": {
-                "anim": "Atk_Combo2",
+                "anim": "Atk_Combo1",
                 "swing.asset": "Slash2",
                 "blend": 4.5,
-                "loop": 0.0,
+                "loop": -0.10000000149011612,
                 "damage": 22.0,
                 "reach": 19.0,
                 "radius": 3.2,

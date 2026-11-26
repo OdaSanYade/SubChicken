@@ -6,9 +6,6 @@ RankB,RankB
 RankA,RankA
 RankS,RankS
 PhaseFIRST,PhaseFIRST
-PhaseSECOND,PhaseSECOND
-PhaseFINAL,PhaseFINAL
 Transition,Transition
-Clear,Clear
 ChickenDied,ChickenDied
 ChickDied,ChickDied

@@ -556,8 +556,7 @@ float4 DrawArrow(VSOutput In)
 	return float4(col, a);
 }
 
-// カウンター受付。Params.x の割合だけ円弧を描く。
-// Params : x=残り割合 y=線の太さ
+// カウンター受付
 float4 DrawRing(VSOutput In)
 {
 	const float R = min(In.HalfSize.x, In.HalfSize.y) * 0.88f;
@@ -2004,15 +2003,7 @@ float4 DrawPips(VSOutput In)
 }
 
 // 撃破数と経過時間。画面左上。
-//
-// 上下に2段。1段目が撃破数、2段目が経過時間。
-// それぞれの左に記号を置いて、何の数字かを言葉なしで伝える。
-//
-// 数字は「収めたい矩形」を指定して sdNumberFit に任せる。
-// 字高をクアッド比で決めると、桁が増えた瞬間に枠から出る。
-//
-// Params : x=撃破数 y=総数 z=撃破の跳ね(1→0) w=経過秒
-// Extra  : x=秒の小数部(針の運びと明滅) y=進捗(0〜1)
+
 float4 DrawScore(VSOutput In)
 {
 	const int killed = (int) In.Params.x;
@@ -2028,12 +2019,8 @@ float4 DrawScore(VSOutput In)
 	//------------------------------------------
 	// 区画
 	//------------------------------------------
-	// 列の位置を先に決めて、1段目と2段目で同じ場所に揃える。
-	// 段ごとに違う位置だと、数字がバラバラに置かれて見える。
 	const float iconS = b.y * 0.15f;
 
-	// 左端の帯と重ならないよう、少し内側へ寄せる。
-	// 端に付けると装飾に埋もれて記号だと分からない。
 	const float colIcon = -b.x + iconS * 3.0f;
 
 	const float colMainR = -b.x * 0.16f; // 主の数字(撃破数 / 分)の右端
@@ -2046,8 +2033,7 @@ float4 DrawScore(VSOutput In)
 
 	const float rowH = b.y * 0.28f; // 1行の半高
 
-	// 撃破の印。ひよこのシルエット(胴体+頭+くちばし)。
-	// くちばしと目は色を塗り分けたいので、マスクを別に持つ。
+	// 撃破の印
 	float eggIcon;
 	float beakIcon;
 	float eyeIcon;
@@ -2068,14 +2054,14 @@ float4 DrawScore(VSOutput In)
 		eyeIcon = Cover((length(cq - float2(0.32f, -0.50f)) - 0.13f) * u);
 	}
 
-	// 撃破数。倒した瞬間に跳ねて、行き過ぎてから戻る。
+	// 撃破数
 	const float sc = 1.0f + (EaseOutBack(punch) - punch) * 0.7f + punch * 0.26f;
 
 	const float2 numBox = float2(b.x * 0.20f, rowH);
 	const float2 kp = (In.Local - float2(colMainR - numBox.x, row1Y + punch * rowH * 0.30f)) / sc;
 	const float killD = sdNumberFit(kp, killed, numBox, 0.20f, 0.30f, 1.0f);
 
-	// 斜線。数字と同じ字高に揃えると、記号として一体に見える。
+	// 斜線
 	float subD = sdSegment(In.Local,
 		float2(colMark - b.x * 0.04f, row1Y + rowH * 0.85f),
 		float2(colMark + b.x * 0.04f, row1Y - rowH * 0.85f)) - rowH * 0.10f;
@@ -2112,7 +2098,7 @@ float4 DrawScore(VSOutput In)
 	const float barHead = barBg * exp(-abs(gp.x - headX) * 0.28f) * (0.35f + punch);
 
 	//------------------------------------------
-	// 2段目 : 経過時間
+	// 経過時間
 	//------------------------------------------
 	const int mm = min(seconds / 60, 99);
 	const int ss = seconds % 60;
@@ -2123,7 +2109,7 @@ float4 DrawScore(VSOutput In)
 		const float sa = (float) ss / 60.0f * HUD_PI * 2.0f;
 		const float ma = ((float) mm + (float) ss / 60.0f) / 60.0f * HUD_PI * 2.0f;
 
-		clockIcon = Cover(sdClockIcon(q, iconS, ma, sa));
+		clockIcon = Cover(sdClockIcon(q, iconS, ma, sa) * 1.3f);
 	}
 
 	// 分は主の列、秒は補助の列。1段目と同じ場所に揃う。
@@ -2152,12 +2138,10 @@ float4 DrawScore(VSOutput In)
 	//------------------------------------------
 	// 装飾
 	//------------------------------------------
-	// 右上がりに傾いた版面。水平の矩形より画面に馴染む。
-	// 情報の区画であることを、囲まずに示す。
 	float2 SK = In.Local;
 	SK.x += SK.y * 0.16f;
 
-	// 外枠。右端は開けておく。閉じると窮屈になる。
+	// 外枠
 	float panel = 0.0f;
 	{
 		const float2 pb = b * float2(0.99f, 0.97f);

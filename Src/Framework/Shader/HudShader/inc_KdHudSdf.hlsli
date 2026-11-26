@@ -129,7 +129,7 @@ float Bump(float t)
 	return sin(saturate(t) * HUD_PI);
 }
 
-// 行き過ぎてから戻る。跳ねの表現に使う。
+// 行き過ぎてから戻る
 float EaseOutBack(float t)
 {
 	const float s = 1.70158f;
@@ -137,14 +137,13 @@ float EaseOutBack(float t)
 	return 1.0f + u * u * ((s + 1.0f) * u + s);
 }
 
-// 減衰する振動。値が変わった瞬間の跳ねに使う。
+// 減衰する振動
 float Elastic(float t, float freq, float decay)
 {
 	return sin(t * freq) * exp(-t * decay);
 }
 
-// 円弧。_from 〜 _to の角度範囲(rad, -PI〜PI)だけを残す。
-// 文字のカーブを作るのに多用する。
+// 円弧
 float sdArc(float2 p, float r, float th, float from, float to)
 {
 	const float ring = abs(length(p) - r) - th;
@@ -152,8 +151,6 @@ float sdArc(float2 p, float r, float th, float from, float to)
 	const float mid = (from + to) * 0.5f;
 	const float halfSpan = abs(to - from) * 0.5f;
 
-	// 角度差を±πへ畳む。
-	// ★whileで畳むとNaNが来た時に無限ループになるので必ずfloorで一度に処理する。
 	float diff = atan2(p.y, p.x) - mid;
 	diff = diff - HUD_PI * 2.0f * floor(diff / (HUD_PI * 2.0f) + 0.5f);
 
@@ -163,9 +160,6 @@ float sdArc(float2 p, float r, float th, float from, float to)
 //===================================================
 // 3. モチーフ
 //===================================================
-
-// 羽根。根元が細く、中ほどで最も太く、先端へ向けて鋭く絞る紡錘。
-// 先端方向は +X。
 float sdFeather(float2 p, float len, float width)
 {
 	float t = saturate(p.x / max(len, 1e-4f));
@@ -229,7 +223,7 @@ float sdChicken(float2 p, float s)
 // ---------------------------------------------------------------
 // ひよこ SDF(単位空間: 幅約2、右向き。Y下向きなので頭は -Y 側)
 // ---------------------------------------------------------------
-static const float CHICK_SCALE = 0.85f; // 全体の大きさ調整(卵より大きく見えるなら下げる)
+static const float CHICK_SCALE = 1.4f; // 全体の大きさ調整(卵より大きく見えるなら下げる)
 
 float ChickSmin(float a, float b, float k)
 {
@@ -284,12 +278,7 @@ float sdChick(float2 p, float r)
 	return min(sdChickBody(q), sdBeak(q)) * r * CHICK_SCALE;
 }
 
-// 卵。
-//
-// 単純に上を細めた円だと、丸に近くて卵に見えない。
-// 縦に伸ばしたうえで、上半分をさらに絞る。
-//
-//  縦横比は 1 : 1.35 前後。これより細いと繭に、太いと球に見える。
+// 卵
 float sdEgg(float2 p, float r)
 {
 	// まず縦長にする
@@ -319,9 +308,7 @@ float sdCrack(float2 p, float r, float seed)
 	return d - 0.9f;
 }
 
-// 時計。経過時間の意味を記号で伝える。
-// 文字で書くより、形の方が言語に依存せず一瞬で読める。
-//  _mm : 長針の角度(rad)  _ss : 短針の角度(rad)
+// 時計
 float sdClockIcon(float2 p, float s, float _mm, float _ss)
 {
 	// 外周
@@ -343,15 +330,12 @@ float sdClockIcon(float2 p, float s, float _mm, float _ss)
 		float2(sin(_ss), -cos(_ss)) * s * 0.38f) - s * 0.07f);
 
 	// 軸
-	d = min(d, sdCircle(p, s * 0.10f));
+	d = min(d, sdCircle(p, s * 0.10f)) * 1.4;
 
 	return d;
 }
 
-// 撃破の印。倒した数の意味を記号で伝える。
-// 卵だと「残っている数」に見えるので、討伐の印を別に用意する。
-// 交差した2本の線(バツ)と、それを囲む欠けた輪。
-//  _punch : 0で静止、1で弾ける
+// 撃破の印
 float sdKillMark(float2 p, float s, float _punch)
 {
 	const float th = s * 0.15f;
@@ -507,16 +491,6 @@ float sdCornerTick(float2 p, float2 _b, float _len, float _th)
 //===================================================
 // 操作ガイドのアイコン
 //===================================================
-// 「何が起きるか」を一目で読ませるための図。
-// 攻撃はニワトリらしく「くちばしで突く」形に統一し、
-// 弱は火花、強は衝撃波で強弱を表す。
-//
-// 常時のアニメーションは付けない。戦闘中に視界の端で
-// 動き続けるものがあると、そちらへ注意が引かれてしまう。
-// 動くのは「押した瞬間」と「肺活量が最大の時」だけ。
-
-// 突くくちばし。+X方向へ向く。
-// _open : くちばしの開き(0で閉じ、1で全開)
 float sdBeakStrike(float2 p, float s, float _open, float _bold)
 {
 	const float w = s * 0.62f * _bold; // 根元の太さ

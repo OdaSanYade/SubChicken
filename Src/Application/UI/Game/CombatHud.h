@@ -1116,17 +1116,21 @@ inline void CombatHud::PushChickMarker(const Math::Vector2& _pos, float _angleRa
 	Math::Vector4 face, outline;
 	float size = Px(kChickMarkerSize);
 
+	float chickCarried = 1.0f;
+
 	if (_carried)
 	{
 		// 赤〜白を往復
 		const float t = 0.5f + 0.5f * std::sin(m_pulse * 3.0f);
-		const float a = 0.7f + 0.2f * t;
+		const float a = 0.7f + 0.4f * t;
 
 		// 連れ去り中だけ50%大きくする
 		size *= 1.5f;
 
 		face = { 1.0f, std::lerp(0.1f, 1.0f, t), std::lerp(0.1f, 1.0f, t), a };
 		outline = { 0.25f, 0.0f, 0.0f, a };
+
+		chickCarried = 5.0f;
 	}
 	else
 	{
@@ -1150,16 +1154,16 @@ inline void CombatHud::PushChickMarker(const Math::Vector2& _pos, float _angleRa
 		m_instances.push_back(inst);
 	}
 
-	// 矢印の背面側にひよこアイコンを添える。
-	// 画面外 → 円周の内側(画面中心側)、画面内 → 矢印の上。
+	// 矢印の背面側にひよこアイコンを添える
 	{
 		const Math::Vector2 dir(std::cos(_angleRad), std::sin(_angleRad));
+		const Math::Vector2 roll(std::cos(chickCarried * m_pulse), std::sin(chickCarried * m_pulse));
 		const float iconHalf = size * kChickIconScale;
 
 		KdHudShader::Instance icon;
 		icon.kind = KdHudShader::Arrow;
-		icon.center = _pos - dir * (size * kChickIconOffset);
-		icon.halfSize = { iconHalf, iconHalf };
+		icon.center = _pos - dir * (size * kChickIconOffset) + roll * chickCarried;
+		icon.halfSize = { iconHalf, iconHalf};
 		icon.color = face;
 		icon.subColor = outline;
 		// x: 進行方向が左ならアイコンも左向き / z: 未使用 / w: アイコンモード
@@ -1733,18 +1737,6 @@ inline void CombatHud::Draw()
 
 			if (m_cfg.visible.health) PushHealth(screen, pl);
 			if (m_cfg.visible.guide) PushGuide(screen, pl);
-
-			// 鳴き声の波紋
-			if (m_cfg.visible.wave && pl.cryWaveRatio > 0.0f)
-			{
-				Math::Vector4 clip;
-				if (hud_detail::ToClip(pl.position + Math::Vector3(0, 2.5f, 0), viewProj, clip))
-				{
-					const float dist = std::max((pl.position - cam.position).Length(), 1.0f);
-					const float r = (pl.cryWasFull ? 26000.0f : 5200.0f) / dist;
-					PushWave(hud_detail::ToScreen(clip, screen), r, pl.cryWaveRatio, pl.cryWasFull);
-				}
-			}
 		}
 	}
 

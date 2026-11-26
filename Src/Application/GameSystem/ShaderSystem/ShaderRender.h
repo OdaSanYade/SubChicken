@@ -220,8 +220,8 @@ public:
 		m_particleRestitution = restitution;
 	}
 
-	// 影に使うカスケードの段数（1〜3）
-	static constexpr int kActiveCascades = 1;
+	// 影に使うカスケードの段数
+	static constexpr int kActiveCascades = 3;
 
 private:
 

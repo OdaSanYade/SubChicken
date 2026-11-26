@@ -15,6 +15,7 @@
     "passListHeight": 240.0,
     "recentFiles": [
         "C:\\3DGameProject\\SubChicken\\ShaderEditor\\EditorLibrary\\MyShaders\\Render.json",
+        "C:\\3DGameProject\\SubChicken\\ShaderEditor\\EditorLibrary\\MyShaders\\Damage.json",
         "C:\\3DGameProject\\SubChicken\\ShaderEditor\\EditorLibrary\\MyShaders\\EnemyDefault.json"
     ],
     "shortcuts": {},
@@ -24,5 +25,5 @@
     ],
     "uiScale": 0.0,
     "vjMonitor": 1,
-    "workspace": 1
+    "workspace": 0
 }

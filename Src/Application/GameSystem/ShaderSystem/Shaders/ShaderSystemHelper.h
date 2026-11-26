@@ -37,7 +37,8 @@ namespace ShaderHelper
 
 	//　ライト行列を作成
 	DirectX::XMMATRIX MakeLightViewProj(const DirectX::XMFLOAT3& lightDir,
-		const DirectX::XMFLOAT3& sceneCenter, float sceneRadius);
+		const DirectX::XMFLOAT3& sceneCenter, float sceneRadius,
+		UINT shadowMapSize);
 
 	// キューブマップの6面の画像ファイルパス
 	static std::array<std::string, 6> faces = {

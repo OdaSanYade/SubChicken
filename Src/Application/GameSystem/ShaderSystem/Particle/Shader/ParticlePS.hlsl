@@ -117,7 +117,7 @@ float FormAlpha(float2 uv, float4 f0, float4 f1, float4 f2, float4 f3)
 	if (hollow > 0.0001)
 		alpha *= smoothstep(1.0 - hollow - edge, 1.0 - hollow, d);
 
-    // 扇形に切り取る（1.0で全周。Rotate で向きを決める）
+    // 扇形に切り取る
 	if (arc < 0.999)
 	{
 		float an = abs(atan2(p.y, p.x));
@@ -125,7 +125,7 @@ float FormAlpha(float2 uv, float4 f0, float4 f1, float4 f2, float4 f3)
 		alpha *= 1.0 - smoothstep(halfArc - 0.08, halfArc, an);
 	}
 
-    // 溶解：ノイズで食い散らかす
+    // 形を溶かす
 	if (dissolve > 0.0001)
 	{
 		float n = vnoise2(uv * 9.0);
