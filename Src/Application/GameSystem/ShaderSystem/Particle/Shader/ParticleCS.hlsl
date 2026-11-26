@@ -239,7 +239,7 @@ void main(uint3 id : SV_DispatchThreadID)
 			}
 		}
 
-        // 継続リスポーンの暴発防止
+        // 継続モードは毎フレーム約5%の確率でだけ生まれ、一斉発生を防ぐ
 		float seed = (float) i + g_time;
 		if (e.mode == 0)
 		{
@@ -301,8 +301,8 @@ void main(uint3 id : SV_DispatchThreadID)
 		p.color = float4(ResolveColor(e, 0.0, p.seed), 1.0);
 
         // 履歴を発生位置で埋める（前の粒の残骸を引きずらない）
-		for (int h = 0; h < 8; ++h)
-			g_history[i * 8 + h] = float4(p.pos, 1.0);
+		for (int h = 0; h < TRAIL_POINTS; ++h)
+			g_history[i * TRAIL_POINTS + h] = float4(p.pos, 1.0);
 	}
 	else
 	{
@@ -323,7 +323,7 @@ void main(uint3 id : SV_DispatchThreadID)
 			p.vel += CurlNoise(np) * e.curlStrength * g_dt;
 		}
 
-		// 渦の継続
+		// 渦（エミッタ中心まわりに回す）
 		if (e.cSwirl != 0.0)
 		{
 			float2 toCenter = p.pos.xz - orgPos.xz;
@@ -381,13 +381,11 @@ void main(uint3 id : SV_DispatchThreadID)
 		p.age += g_dt;
 		p.rot += p.rotSpeed * g_dt;
 
-        // アルファカーブ
-		float total = max(p.age + p.life, 0.0001);
-		float tNorm = saturate(p.age / total);
-
         // 寿命に沿って色を更新
+		float tNorm = LifeRatio(p);
 		p.color.rgb = ResolveColor(e, tNorm, p.seed);
 
+        // アルファはカーブ、なければフェードイン／アウト、どちらも無ければ残り寿命で決める
 		if (e.alphaCurveOn != 0)
 		{
 			p.color.a = EvalCurve8(e.alphaCurve, e.alphaCurvePointCount, e.alphaCurveInterp, tNorm);
@@ -402,7 +400,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
         // 一定間隔で現在位置を履歴に記録
 		if (g_trailWrite != 0)
-			g_history[i * 8 + g_trailCursor] = float4(p.pos, 1.0);
+			g_history[i * TRAIL_POINTS + g_trailCursor] = float4(p.pos, 1.0);
 
 		// 深度を使った当たり判定
 		if (g_collisionOn != 0)

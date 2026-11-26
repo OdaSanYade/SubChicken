@@ -6,10 +6,19 @@
 #include "Shader/ParticleCS.shaderInc"
 #include "Shader/ParticlePS.shaderInc"
 #include "Shader/ParticleVS.shaderInc"
-
 #include "Shader/TrailParticleVS.shaderInc"
 
-
+// 全粒を寿命0（非表示）の状態で作る
+static std::vector<GPUParticle> MakeDeadParticles(size_t count)
+{
+	std::vector<GPUParticle> particles(count);
+	for (auto& p : particles)
+	{
+		p = {};
+		p.color = { 1, 1, 1, 1 };
+	}
+	return particles;
+}
 
 GPUParticleSystem::GPUParticleSystem()
 {}
@@ -19,7 +28,7 @@ GPUParticleSystem::~GPUParticleSystem()
 
 bool GPUParticleSystem::Init()
 {
-	// エミッタ配列を64個ぶん、全部無効で初期化
+	// エミッタ配列を kMaxEmitters 個ぶん、全部無効で初期化
 	m_emitterTypeNames.resize(kMaxEmitters);
 	m_emitters.resize(kMaxEmitters);
 	m_emitterRuntimes.resize(kMaxEmitters);
@@ -27,7 +36,7 @@ bool GPUParticleSystem::Init()
 	m_aliveTimer.assign(kMaxEmitters, 0.0f);
 	m_activeList.reserve(kMaxEmitters);
 	m_trailList.reserve(kMaxEmitters);
-	for (auto& e : m_emitters) { e = {}; e.active = 0; }
+	for (auto& e : m_emitters) { e = {}; e.active = EmitterData::kInactive; }
 
 	// どこで失敗したか分かるように、段階ごとに名前を出す
 	struct InitStep { const char* name; bool (GPUParticleSystem::*fn)(); };
@@ -61,15 +70,7 @@ bool GPUParticleSystem::CreateParticleBuffer()
 {
 	ID3D11Device* device = KdDirect3D::Instance().WorkDev();
 
-	// 全部 life=0で初期化
-	std::vector<GPUParticle> initData(kTotalParticles);
-	for (auto& p : initData)
-	{
-		p.pos = { 0,0,0 }; p.life = 0.0f;
-		p.vel = { 0,0,0 }; p.age = 0.0f;
-		p.color = { 1,1,1,1 };
-		p.rot = 0.0f; p.rotSpeed = 0.0f; p.seed = 0.0f; p._padP = 0.0f;   // ★
-	}
+	const std::vector<GPUParticle> initData = MakeDeadParticles(kTotalParticles);
 
 	D3D11_BUFFER_DESC desc = {};
 	desc.ByteWidth = sizeof(GPUParticle) * kTotalParticles;
@@ -101,7 +102,7 @@ bool GPUParticleSystem::CreateParticleBuffer()
 	return true;
 }
 
-// エミッタバッファ（64個、CPUが毎フレーム更新するので DYNAMIC）
+// エミッタバッファ（CPU が毎フレーム更新するので DYNAMIC）
 bool GPUParticleSystem::CreateEmitterBuffer()
 {
 	ID3D11Device* device = KdDirect3D::Instance().WorkDev();
@@ -168,6 +169,20 @@ void GPUParticleSystem::UploadList(ID3D11Buffer* buffer, const std::vector<uint3
 		const size_t n = (list.size() < (size_t)kMaxEmitters) ? list.size() : (size_t)kMaxEmitters;
 		memcpy(mapped.pData, list.data(), sizeof(uint32_t) * n);
 		context->Unmap(buffer, 0);
+	}
+}
+
+void GPUParticleSystem::UploadEmitters(size_t count)
+{
+	if (!m_emitterBuffer || count == 0) return;
+	if (count > (size_t)kMaxEmitters) count = (size_t)kMaxEmitters;
+
+	ID3D11DeviceContext* context = KdDirect3D::Instance().WorkDevContext();
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	if (SUCCEEDED(context->Map(m_emitterBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+	{
+		memcpy(mapped.pData, m_emitters.data(), sizeof(EmitterData) * count);
+		context->Unmap(m_emitterBuffer.Get(), 0);
 	}
 }
 
@@ -268,14 +283,7 @@ void GPUParticleSystem::ResetParticles()
 
 	if (m_particleBuffer)
 	{
-		std::vector<GPUParticle> zero(kTotalParticles);
-		for (auto& p : zero)
-		{
-			p.pos = { 0,0,0 }; p.life = 0.0f;
-			p.vel = { 0,0,0 }; p.age = 0.0f;
-			p.color = { 1,1,1,1 };
-			p.rot = 0.0f; p.rotSpeed = 0.0f; p.seed = 0.0f; p._padP = 0.0f;
-		}
+		const std::vector<GPUParticle> zero = MakeDeadParticles(kTotalParticles);
 		context->UpdateSubresource(m_particleBuffer.Get(), 0, nullptr, zero.data(), 0, 0);
 	}
 
@@ -345,7 +353,6 @@ bool GPUParticleSystem::CreateRenderStates()
 
 	D3D11_DEPTH_STENCIL_DESC ds = {};
 	ds.DepthEnable = TRUE;
-	//ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL; 
 	ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
 	ds.DepthFunc = D3D11_COMPARISON_LESS;
 	ds.StencilEnable = FALSE;
@@ -389,7 +396,7 @@ static void SanitizeEmitter(EmitterData& e)
 	if (e.emitCount < 0) e.emitCount = 0;
 	if (e.emitBase < 0)  e.emitBase = 0;
 
-	// カーブ（Phase8c）
+	// サイズ／アルファカーブの点数と補間方法を有効範囲に収める
 	if (e.sizeCurvePointCount < 2 || e.sizeCurvePointCount > 8)   e.sizeCurvePointCount = 3;
 	if (e.alphaCurvePointCount < 2 || e.alphaCurvePointCount > 8) e.alphaCurvePointCount = 4;
 	if (e.sizeCurveInterp < 0 || e.sizeCurveInterp > 1)   e.sizeCurveInterp = 0;
@@ -414,13 +421,13 @@ static void SanitizeEmitter(EmitterData& e)
 
 int GPUParticleSystem::AddEmitter(const EmitterData& e)
 {
-	// 空き（active==0）を探す
+	// 空き枠を探す
 	for (int i = 0; i < kMaxEmitters; ++i)
 	{
-		if (m_emitters[i].active == 0)
+		if (m_emitters[i].active == EmitterData::kInactive)
 		{
 			m_emitters[i] = e;
-			m_emitters[i].active = 1;
+			m_emitters[i].active = EmitterData::kEmitting;
 			SanitizeEmitter(m_emitters[i]);
 			return i;
 		}
@@ -439,7 +446,7 @@ int GPUParticleSystem::AddEmitter(const EmitterData& e)
 void GPUParticleSystem::RemoveEmitter(int id)
 {
 	if (id < 0 || id >= kMaxEmitters) return;
-	m_emitters[id].active = 0;
+	m_emitters[id].active = EmitterData::kInactive;
 }
 
 void GPUParticleSystem::Emit(int id)
@@ -477,42 +484,42 @@ void GPUParticleSystem::UpdateEmitterTiming(float dt)
 {
 	for (int i = 0; i < kMaxEmitters; ++i)
 	{
-		if (m_emitters[i].active == 0) continue;
+		if (m_emitters[i].active == EmitterData::kInactive) continue;
 		EmitterRuntime& rt = m_emitterRuntimes[i];
 
 		rt.elapsed += dt;
 
 		if (rt.isOneShot)
 		{
-			if (rt.elapsed > rt.lifeMax + 0.5f)
+			if (rt.elapsed > rt.lifeMax + kRecycleMargin)
 			{
-				m_emitters[i].active = 0;   // 回収
+				m_emitters[i].active = EmitterData::kInactive;   // 回収
 				rt.isOneShot = false;
 			}
 			continue;
 		}
 
-		// Delay：まだ始まっていない
+		// delay が過ぎるまでは放出しない
 		if (!rt.started)
 		{
 			if (rt.elapsed < rt.delay)
 			{
-				m_emitters[i].active = 2;
+				m_emitters[i].active = EmitterData::kDraining;
 				continue;
 			}
 			rt.started = true;
 			rt.cycleTime = 0.0f;
-			m_emitters[i].active = 1;
+			m_emitters[i].active = EmitterData::kEmitting;
 		}
 
-		// Duration / Looping
+		// duration が過ぎたら、ループなら繰り返し、そうでなければ放出を止める
 		if (rt.duration > 0.0f)
 		{
 			rt.cycleTime += dt;
 			if (rt.cycleTime >= rt.duration)
 			{
-				if (rt.looping) rt.cycleTime -= rt.duration;   // 繰り返す
-				else            m_emitters[i].active = 2;      // 放出だけ止める
+				if (rt.looping) rt.cycleTime -= rt.duration;
+				else            m_emitters[i].active = EmitterData::kDraining;
 			}
 		}
 	}
@@ -552,18 +559,18 @@ void GPUParticleSystem::BuildActiveLists(float dt)
 	for (int i = 0; i < kMaxEmitters; ++i)
 	{
 		const EmitterData& e = m_emitters[i];
-		if (e.active != 0)
+		if (e.active != EmitterData::kInactive)
 		{
-			// 粒の寿命の最大 + 余裕。空きに戻った後もこの時間だけは動かし続ける
+			// 空きに戻った後も、最後の粒が消えるまでは動かし続ける
 			const float life = (e.lifeMax > e.lifeMin) ? e.lifeMax : e.lifeMin;
-			m_aliveTimer[i] = life + 0.5f;
+			m_aliveTimer[i] = life + kRecycleMargin;
 		}
 		else if (m_aliveTimer[i] > 0.0f)
 		{
 			m_aliveTimer[i] -= dt;
 		}
 
-		if (e.active != 0 || m_aliveTimer[i] > 0.0f)
+		if (e.active != EmitterData::kInactive || m_aliveTimer[i] > 0.0f)
 		{
 			m_activeList.push_back((uint32_t)i);
 			if (e.trailOn != 0) m_trailList.push_back((uint32_t)i);
@@ -608,8 +615,6 @@ void GPUParticleSystem::Update(float dt, float time, const DirectX::XMMATRIX& vi
 	ID3D11ShaderResourceView* sceneWorldPos,
 	float nearZ, float farZ)
 {
-	ID3D11DeviceContext* context = KdDirect3D::Instance().WorkDevContext();
-
 	// エフェクト（レイヤーの位置・バースト・パス）を先に解決する
 	UpdateEffects(dt);
 
@@ -622,18 +627,10 @@ void GPUParticleSystem::Update(float dt, float time, const DirectX::XMMATRIX& vi
 	// 動かすエミッタの一覧
 	BuildActiveLists(dt);
 
-	// エミッタ配列を GPU に転送
-	// 一覧の最大番号までだけ送る
+	// エミッタ配列は一覧の最大番号までだけ GPU に送る
 	if (!m_activeList.empty())
 	{
-		const size_t count = (size_t)m_activeList.back() + 1;
-		D3D11_MAPPED_SUBRESOURCE mapped;
-		if (SUCCEEDED(context->Map(m_emitterBuffer.Get(), 0,
-			D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-		{
-			memcpy(mapped.pData, m_emitters.data(), sizeof(EmitterData) * count);
-			context->Unmap(m_emitterBuffer.Get(), 0);
-		}
+		UploadEmitters((size_t)m_activeList.back() + 1);
 		UploadList(m_activeListBuffer.Get(), m_activeList);
 		UploadList(m_trailListBuffer.Get(), m_trailList);
 	}
@@ -823,8 +820,8 @@ static EmitterData MakeEmitterFromAsset(const ParticleAsset& a)
 {
 	EmitterData e = {};
 	ApplyAssetToEmitter(a, e);
-	e.active = 1;
-	e.mode = 0;
+	e.active = EmitterData::kEmitting;
+	e.mode = EmitterData::kModeContinuous;
 	e.emitTrigger = 0;
 	e.emitBase = 0;
 	e.emitCount = 0;
@@ -843,7 +840,7 @@ void GPUParticleSystem::Prewarm(float seconds, float step)
 {
 	std::vector<int> ids;
 	for (int i = 0; i < kMaxEmitters; ++i)
-		if (m_emitters[i].active != 0) ids.push_back(i);
+		if (m_emitters[i].active != EmitterData::kInactive) ids.push_back(i);
 	PrewarmEmitters(ids, seconds, step);
 }
 
@@ -867,27 +864,15 @@ void GPUParticleSystem::PrewarmEmitters(const std::vector<int>& ids, float secon
 	std::vector<uint32_t> list;
 	list.reserve(ids.size());
 	for (int id : ids)
-		if (id >= 0 && id < kMaxEmitters && m_emitters[id].active != 0) list.push_back((uint32_t)id);
+		if (id >= 0 && id < kMaxEmitters && m_emitters[id].active != EmitterData::kInactive) list.push_back((uint32_t)id);
 	if (list.empty()) return;
 	std::sort(list.begin(), list.end());
 
-	ID3D11DeviceContext* context = KdDirect3D::Instance().WorkDevContext();
-
-	// 最新のエミッタ配列を送る（作ったばかりのエミッタを含める）
-	{
-		const size_t count = (size_t)list.back() + 1;
-		D3D11_MAPPED_SUBRESOURCE mapped;
-		if (SUCCEEDED(context->Map(m_emitterBuffer.Get(), 0,
-			D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-		{
-			// 一覧に無いエミッタも含めて、使っている範囲は全部送る
-			size_t sendCount = count;
-			if (!m_activeList.empty() && (size_t)m_activeList.back() + 1 > sendCount)
-				sendCount = (size_t)m_activeList.back() + 1;
-			memcpy(mapped.pData, m_emitters.data(), sizeof(EmitterData) * sendCount);
-			context->Unmap(m_emitterBuffer.Get(), 0);
-		}
-	}
+	// 作ったばかりのエミッタと、描画中のエミッタの両方が収まる範囲を送る
+	size_t sendCount = (size_t)list.back() + 1;
+	if (!m_activeList.empty() && (size_t)m_activeList.back() + 1 > sendCount)
+		sendCount = (size_t)m_activeList.back() + 1;
+	UploadEmitters(sendCount);
 	UploadList(m_prewarmListBuffer.Get(), list);
 
 	// 時刻は「今から seconds 秒前」から進める
@@ -934,15 +919,7 @@ void GPUParticleSystem::ApplyAssetFromString(const std::string& jsonStr)
 	OutputDebugStringA(("[particle] recv effect=[" + fx.name + "] layers=" +
 		std::to_string(fx.layers.size()) + "\n").c_str());
 
-	m_effectTypes[fx.name] = fx;
-
-	//レイヤーを持っていない場合
-	if (!fx.layers.empty())
-	{
-		ParticleAsset a = fx.layers[0].asset;
-		a.name = fx.name;
-		m_types[fx.name] = a;
-	}
+	RegisterEffect(fx);
 
 	// 同じ種類で動いているエフェクトを作り直す
 	for (size_t i = 0; i < m_effectInstances.size(); ++i)
@@ -954,17 +931,17 @@ void GPUParticleSystem::ApplyAssetFromString(const std::string& jsonStr)
 		const EffectInstance old = m_effectInstances[i];
 
 		for (auto& lr : m_effectInstances[i].layers)
-			if (lr.emitterId >= 0) m_emitters[lr.emitterId].active = 0;
+			if (lr.emitterId >= 0) m_emitters[lr.emitterId].active = EmitterData::kInactive;
 		m_effectInstances[i].active = false;
 
 		int h = SpawnEffect(fx.name, old.origin, old.angle);
 		if (h < 0) continue;
-		const int ni = h & 0xFFFF;
+		const int ni = HandleIndex(h);
 		if (ni != (int)i)
 		{
 			std::swap(m_effectInstances[ni], m_effectInstances[i]);
 			// 入れ替わった空き側は、新しく振った世代を持たせて古いハンドルを無効のままにする
-			m_effectInstances[ni].generation = (uint16_t)(((uint32_t)h >> 16) & 0xFFFFu);
+			m_effectInstances[ni].generation = HandleGeneration(h);
 		}
 
 		EffectInstance& inst = m_effectInstances[i];
@@ -984,7 +961,7 @@ void GPUParticleSystem::ApplyAssetFromString(const std::string& jsonStr)
 	{
 		for (int i = 0; i < kMaxEmitters; ++i)
 		{
-			if (m_emitters[i].active == 0) continue;
+			if (m_emitters[i].active == EmitterData::kInactive) continue;
 			if (m_emitterTypeNames[i] != fx.name) continue;
 
 			EmitterData fresh = MakeEmitterFromAsset(fx.layers[0].asset);
@@ -1032,17 +1009,23 @@ bool GPUParticleSystem::LoadEffect(const std::string& name, const std::string& p
 			std::filesystem::path(path).parent_path());
 
 	fx.name = key;
-	m_effectTypes[key] = fx;
+	RegisterEffect(fx);
+	return true;
+}
 
-	// 旧APIとの互換
+void GPUParticleSystem::RegisterEffect(const ParticleEffect& fx)
+{
+	m_effectTypes[fx.name] = fx;
+
+	// 単体アセット（m_types）としても先頭レイヤーを登録しておく
 	if (!fx.layers.empty())
 	{
 		ParticleAsset a = fx.layers[0].asset;
-		a.name = key;
-		m_types[key] = a;
+		a.name = fx.name;
+		m_types[fx.name] = a;
 	}
-	return true;
 }
+
 int GPUParticleSystem::LoadEffectFolder(const std::string& folder, bool recursive)
 {
 	namespace fs = std::filesystem;
@@ -1123,8 +1106,7 @@ int GPUParticleSystem::SpawnEffect(const std::string& name, const DirectX::XMFLO
 	for (size_t i = 0; i < m_effectInstances.size(); ++i)
 		if (!m_effectInstances[i].active) { index = (int)i; break; }
 
-	// 空きスロットが見つからない場合
-	// 最後尾にエフェクトインスタンスを追加する
+	// 空きスロットが無ければ末尾に追加する
 	if (index < 0)
 	{
 		if ((int)m_effectInstances.size() >= kMaxEffectInstances) return -1;
@@ -1133,7 +1115,7 @@ int GPUParticleSystem::SpawnEffect(const std::string& name, const DirectX::XMFLO
 	}
 	EffectInstance& inst = m_effectInstances[index];
 
-	// 再利用のたびに世代を進めそのエフェクトの枠の情報を埋める
+	// 再利用のたびに世代を進め、古いハンドルを無効にする
 	const uint16_t nextGen = (uint16_t)((inst.generation % 0x7FFF) + 1);
 	inst = EffectInstance{};
 	inst.generation = nextGen;
@@ -1146,7 +1128,7 @@ int GPUParticleSystem::SpawnEffect(const std::string& name, const DirectX::XMFLO
 	float prewarmMax = 0.0f;
 	std::vector<int> prewarmIds;
 
-	// レイヤーから受け取ったエフェクトの情報をいれる
+	// 有効なレイヤーごとにエミッタを1つ作る
 	for (size_t li = 0; li < fx.layers.size(); ++li)
 	{
 		const ParticleLayer& L = fx.layers[li];
@@ -1155,8 +1137,8 @@ int GPUParticleSystem::SpawnEffect(const std::string& name, const DirectX::XMFLO
 		EmitterData e = MakeEmitterFromAsset(L.asset);
 		e.pos = { pos.x + L.offset.x, pos.y + L.offset.y, pos.z + L.offset.z };
 
-		// バーストを持つレイヤー
-		e.mode = L.bursts.empty() ? 0 : 2;
+		// バーストを持つレイヤーはバースト指定の個数だけ出す
+		e.mode = L.bursts.empty() ? EmitterData::kModeContinuous : EmitterData::kModeBurst;
 
 		int id = AddEmitter(e);
 		if (id < 0) continue;
@@ -1189,8 +1171,8 @@ int GPUParticleSystem::SpawnEffect(const std::string& name, const DirectX::XMFLO
 GPUParticleSystem::EffectInstance* GPUParticleSystem::ResolveHandle(int handle)
 {
 	if (handle < 0) return nullptr;
-	const int index = handle & 0xFFFF;
-	const uint16_t gen = (uint16_t)(((uint32_t)handle >> 16) & 0xFFFFu);
+	const int index = HandleIndex(handle);
+	const uint16_t gen = HandleGeneration(handle);
 	if (index >= (int)m_effectInstances.size()) return nullptr;
 	EffectInstance& inst = m_effectInstances[index];
 	if (!inst.active || inst.generation != gen) return nullptr;
@@ -1203,11 +1185,7 @@ int GPUParticleSystem::StopAllEffects()
 	for (auto& inst : m_effectInstances)
 	{
 		if (!inst.active) continue;
-		for (auto& lr : inst.layers)
-			if (lr.emitterId >= 0) m_emitters[lr.emitterId].active = 2;
-		inst.oneShot = true;
-		inst.elapsed = 0.0f;
-		inst.maxLife = 3.0f;
+		StopInstance(inst);
 		++stopped;
 	}
 	if (stopped > 0)
@@ -1245,17 +1223,18 @@ void GPUParticleSystem::SetEffectPos(int handle, const DirectX::XMFLOAT3& pos)
 
 void GPUParticleSystem::StopEffect(int handle)
 {
-	EffectInstance* pInst = ResolveHandle(handle);
-	if (!pInst) return;
-	EffectInstance& inst = *pInst;
+	if (EffectInstance* inst = ResolveHandle(handle)) StopInstance(*inst);
+}
 
-	// 放出だけ止めて、残りの粒は寿命まで生かす
+void GPUParticleSystem::StopInstance(EffectInstance& inst)
+{
 	for (auto& lr : inst.layers)
-		if (lr.emitterId >= 0) m_emitters[lr.emitterId].active = 2;
+		if (lr.emitterId >= 0) m_emitters[lr.emitterId].active = EmitterData::kDraining;
 
+	// ワンショット扱いにして kStopFadeTime 後に回収させる
 	inst.oneShot = true;
 	inst.elapsed = 0.0f;
-	inst.maxLife = 3.0f;
+	inst.maxLife = kStopFadeTime;
 }
 
 // 毎フレームの更新
@@ -1279,64 +1258,68 @@ void GPUParticleSystem::UpdateEffects(float dt)
 			const ParticleLayer& L = fx.layers[li];
 			EmitterData& e = m_emitters[id];
 
-			// 位置
 			e.emitAxisX = inst.axisX;
 			e.emitAxisY = inst.axisY;
 			e.emitAxisZ = inst.axisZ;
 			e.emitScale = inst.scale;
 			if (inst.overrideRadius) e.shapeRadius = inst.radius;
+			e.pos = EvalLayerPos(inst, L);
 
-			DirectX::XMFLOAT3 pk;
-			if (inst.overridePath)
-			{
-				float t = (inst.pathTime > 0.0f)
-					? (inst.elapsed / inst.pathTime) : 1.0f;
-				if (t > 1.0f) t = 1.0f;
-				pk = { inst.pathEnd.x * t, inst.pathEnd.y * t, inst.pathEnd.z * t };
-			}
-			else
-			{
-				pk = ParticleEffect::EvalPath(L.path, inst.elapsed);
-			}
-			DirectX::XMFLOAT3 lo = { L.offset.x + pk.x, L.offset.y + pk.y, L.offset.z + pk.z };
-
-			// オフセットも基底で回す
-			DirectX::XMFLOAT3 ro = {
-				inst.axisX.x * lo.x + inst.axisY.x * lo.y + inst.axisZ.x * lo.z,
-				inst.axisX.y * lo.x + inst.axisY.y * lo.y + inst.axisZ.y * lo.z,
-				inst.axisX.z * lo.x + inst.axisY.z * lo.y + inst.axisZ.z * lo.z };
-
-			e.pos = { inst.origin.x + ro.x * inst.scale,
-					  inst.origin.y + ro.y * inst.scale,
-					  inst.origin.z + ro.z * inst.scale };
-
-			// バースト：経過時間に応じて発火する
-			e.emitTrigger = 0;
-			if (!L.bursts.empty())
-			{
-				size_t& next = inst.layers[li].nextBurst;
-				int fire = 0;
-				while (next < L.bursts.size() && L.bursts[next].time <= inst.elapsed)
-				{
-					fire += L.bursts[next].count;
-					++next;
-				}
-				if (fire > 0)
-				{
-					if (fire > kParticlesPerEmitter) fire = kParticlesPerEmitter;
-					e.emitCount = fire;
-					e.emitTrigger = 1;
-					e.emitBase = (e.emitBase + fire) % kParticlesPerEmitter;
-				}
-			}
+			FireBursts(inst.layers[li], L, inst.elapsed, e);
 		}
 
 		// ワンショットの回収
-		if (inst.oneShot && inst.elapsed > inst.maxLife + 0.5f)
+		if (inst.oneShot && inst.elapsed > inst.maxLife + kRecycleMargin)
 		{
 			for (auto& lr : inst.layers)
-				if (lr.emitterId >= 0) m_emitters[lr.emitterId].active = 0;
+				if (lr.emitterId >= 0) m_emitters[lr.emitterId].active = EmitterData::kInactive;
 			inst.active = false;
 		}
 	}
+}
+
+DirectX::XMFLOAT3 GPUParticleSystem::EvalLayerPos(const EffectInstance& inst, const ParticleLayer& layer)
+{
+	// 移動パス上の現在位置（上書き指定があれば pathEnd へ直線移動）
+	DirectX::XMFLOAT3 pk;
+	if (inst.overridePath)
+	{
+		float t = (inst.pathTime > 0.0f) ? (inst.elapsed / inst.pathTime) : 1.0f;
+		if (t > 1.0f) t = 1.0f;
+		pk = { inst.pathEnd.x * t, inst.pathEnd.y * t, inst.pathEnd.z * t };
+	}
+	else
+	{
+		pk = ParticleEffect::EvalPath(layer.path, inst.elapsed);
+	}
+	const DirectX::XMFLOAT3 lo = { layer.offset.x + pk.x, layer.offset.y + pk.y, layer.offset.z + pk.z };
+
+	// ローカルのオフセットをエフェクトの向きで回す
+	const DirectX::XMFLOAT3 ro = {
+		inst.axisX.x * lo.x + inst.axisY.x * lo.y + inst.axisZ.x * lo.z,
+		inst.axisX.y * lo.x + inst.axisY.y * lo.y + inst.axisZ.y * lo.z,
+		inst.axisX.z * lo.x + inst.axisY.z * lo.y + inst.axisZ.z * lo.z };
+
+	return { inst.origin.x + ro.x * inst.scale,
+			 inst.origin.y + ro.y * inst.scale,
+			 inst.origin.z + ro.z * inst.scale };
+}
+
+void GPUParticleSystem::FireBursts(EffectInstance::LayerRt& rt, const ParticleLayer& layer, float elapsed, EmitterData& e)
+{
+	e.emitTrigger = 0;
+	if (layer.bursts.empty()) return;
+
+	int fire = 0;
+	while (rt.nextBurst < layer.bursts.size() && layer.bursts[rt.nextBurst].time <= elapsed)
+	{
+		fire += layer.bursts[rt.nextBurst].count;
+		++rt.nextBurst;
+	}
+	if (fire <= 0) return;
+
+	if (fire > kParticlesPerEmitter) fire = kParticlesPerEmitter;
+	e.emitCount = fire;
+	e.emitTrigger = 1;
+	e.emitBase = (e.emitBase + fire) % kParticlesPerEmitter;
 }

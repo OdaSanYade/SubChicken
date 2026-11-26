@@ -28,7 +28,7 @@ void ApplyAssetToEmitter(const ParticleAsset& a, E& e)
 	e.cConverge = a.cConverge;
 	e.targetPos = { a.targetX, a.targetY, a.targetZ };
 
-	// ---- Phase1（カーブ・回転・カールノイズ・速度連動）----
+	// ---- サイズ・フェード・回転・カールノイズ・速度連動 ----
 	e.sizeBegin = a.sizeBegin;
 	e.sizeMid = a.sizeMid;
 	e.sizeEnd = a.sizeEnd;
@@ -43,7 +43,7 @@ void ApplyAssetToEmitter(const ParticleAsset& a, E& e)
 	e.velColorScale = a.velColorScale;
 	e.velSizeScale = a.velSizeScale;
 
-	// ---- Phase8c（サイズ／アルファのカーブエディタ）----
+	// ---- サイズ／アルファのカーブ ----
 	e.sizeCurveOn = a.sizeCurveOn;
 	for (int i = 0; i < ParticleAsset::kMaxCurvePoints; ++i) e.sizeCurve[i] = a.sizeCurve[i];
 	e.sizeCurvePointCount = a.sizeCurvePointCount;
@@ -53,7 +53,7 @@ void ApplyAssetToEmitter(const ParticleAsset& a, E& e)
 	e.alphaCurvePointCount = a.alphaCurvePointCount;
 	e.alphaCurveInterp = a.alphaCurveInterp;
 
-	// ---- Phase2a（ストレッチ・発生形状）----
+	// ---- ストレッチビルボード・発生形状 ----
 	e.stretchOn = a.stretchOn;
 	e.stretchScale = a.stretchScale;
 	e.shapeType = a.shapeType;

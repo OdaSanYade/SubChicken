@@ -14,9 +14,19 @@ struct GPUParticle
 	float rot;  float rotSpeed;  float seed;  float _padP;   // 64
 };
 
-// エミッタ
+// エミッタ（行末の数字はその行までの累計バイト数）
 struct EmitterData
 {
+	// active に入れる値
+	static constexpr int kInactive = 0;   // 未使用の枠
+	static constexpr int kEmitting = 1;   // 粒を出している
+	static constexpr int kDraining = 2;   // 放出を止め、残った粒だけ動かしている
+
+	// mode に入れる値
+	static constexpr int kModeContinuous = 0;   // 継続して出し続ける
+	static constexpr int kModeOneShot    = 1;   // emitTrigger が立ったときだけ出す
+	static constexpr int kModeBurst      = 2;   // emitBase から emitCount 個だけ出す
+
 	DirectX::XMFLOAT3 pos;          int   active;       // 16
 	DirectX::XMFLOAT3 color;        float gravity;      // 32
 	float initialSpeed; float spread; float lifeMin; float lifeMax;  // 48
@@ -32,7 +42,7 @@ struct EmitterData
 	float fadeIn;       float fadeOut;   float rotSpeedMin; float rotSpeedMax;   // 176
 	float curlStrength; float curlScale; float curlSpeed;  float velColorScale;  // 192
 
-	//ストレッチビルボード・発生形状
+	// ストレッチビルボード・発生形状
 	float velSizeScale; int stretchOn; float stretchScale; int shapeType;        // 208
 	float shapeRadius;  float shapeHeight; int shapeSurfaceOnly; float _pad4;    // 224
 
@@ -59,7 +69,7 @@ struct EmitterData
 	int   simSpace;    float inheritVel; float _pad8;     float _pad9;           // 416
 	DirectX::XMFLOAT3 emitterVel; float _pad10;                                  // 432
 
-	// CPU専用
+	// タイミング（GPU では読まない）と発射方向の基底
 	float delay; float duration; int looping; float prewarm;                     // 448
 	DirectX::XMFLOAT3 emitAxisX; float _padA;   // 464
 	DirectX::XMFLOAT3 emitAxisY; float _padB;   // 480
@@ -72,7 +82,7 @@ struct EmitterData
 	int   alphaCurvePointCount; int alphaCurveInterp; float _padE;          // 592
 };
 
-// エディタ側とレイアウトを合わせるためのアソート
+// HLSL 側の EmitterData と並びが一致していることを確かめる
 static_assert(sizeof(EmitterData) == 592, "EmitterData must match HLSL struct EmitterData");
 static_assert(sizeof(EmitterData) % 16 == 0, "EmitterData stride must be 16-byte aligned");
 static_assert(offsetof(EmitterData, targetPos) == 128, "EmitterData layout changed");
@@ -218,6 +228,8 @@ private:
 	static_assert(sizeof(GPUDrawCB) % 16 == 0, "GPUDrawCB must be 16-byte aligned");
 
 	static constexpr float kTrailInterval = 1.0f / 30.0f;   // 履歴を刻む間隔
+	static constexpr float kRecycleMargin = 0.5f;           // 粒の寿命が尽きてから枠を回収するまでの余裕（秒）
+	static constexpr float kStopFadeTime  = 3.0f;           // StopEffect 後に残りの粒を生かしておく時間（秒）
 
 	bool CreateParticleBuffer();
 	bool CreateHistoryBuffer();
@@ -238,6 +250,9 @@ private:
 
 	// 一覧を GPU に送る
 	void UploadList(ID3D11Buffer* buffer, const std::vector<uint32_t>& list);
+
+	// エミッタ配列の先頭 count 個を GPU に送る
+	void UploadEmitters(size_t count);
 
 	// タイミング制御
 	void UpdateEmitterTiming(float dt);
@@ -323,7 +338,7 @@ private:
 		bool overridePath = false;
 		bool overrideRadius = false;
 		float radius = 1.0f;
-		float pathTime = 0.0f;;
+		float pathTime = 0.0f;
 		DirectX::XMFLOAT3 pathEnd{ 0,0,0 };
 		DirectX::XMFLOAT3 angle = { 0.0f, 0.0f, 0.0f };
 
@@ -338,16 +353,31 @@ private:
 	std::map<std::string, ParticleEffect> m_effectTypes;
 	std::vector<EffectInstance>           m_effectInstances;
 
-	// ハンドル ⇔ 番号
+	// ハンドルは上位16bitが世代、下位16bitがインスタンス番号
 	static int MakeHandle(int index, uint16_t generation)
 	{
 		return (int)(((uint32_t)generation << 16) | ((uint32_t)index & 0xFFFFu));
 	}
+	static int HandleIndex(int handle) { return handle & 0xFFFF; }
+	static uint16_t HandleGeneration(int handle) { return (uint16_t)(((uint32_t)handle >> 16) & 0xFFFFu); }
+
 	// 有効なハンドルならインスタンスを返す（古い世代・停止済みは nullptr）
 	EffectInstance* ResolveHandle(int handle);
 	static constexpr int kMaxEffectInstances = 0xFFFF;
 
+	// エフェクトを種類として登録する
+	void RegisterEffect(const ParticleEffect& fx);
+
+	// 放出だけ止めて、残りの粒が消えたら回収されるようにする
+	void StopInstance(EffectInstance& inst);
+
 	void UpdateEffects(float dt);
+
+	// レイヤーの現在のワールド座標を求める
+	static DirectX::XMFLOAT3 EvalLayerPos(const EffectInstance& inst, const ParticleLayer& layer);
+
+	// 経過時間に達したバーストをまとめて発火する
+	static void FireBursts(EffectInstance::LayerRt& rt, const ParticleLayer& layer, float elapsed, EmitterData& e);
 
 	// タイミング
 	struct EmitterRuntime

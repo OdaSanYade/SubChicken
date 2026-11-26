@@ -117,7 +117,7 @@ struct EmitterData
 	float3 emitAxisZ;
 	float _padC;
 
-	// Phase8c（サイズ／アルファのカーブ。エディタと同じ）
+	// サイズ／アルファのカーブ
 	int sizeCurveOn;
 	float sizeCurve[8];
 	int sizeCurvePointCount;
@@ -130,7 +130,10 @@ struct EmitterData
 	float _padE;
 };
 
-// ★Phase8c カーブ（8点。Linear/Catmull-Rom。エディタと同じ式）
+// 1粒あたりの履歴点数（C++ 側の kTrailPoints と一致させる）
+#define TRAIL_POINTS 8
+
+// 4点から Catmull-Rom 補間した値を返す
 float CatmullRom8(float p0, float p1, float p2, float p3, float t)
 {
 	float t2 = t * t;
@@ -140,6 +143,7 @@ float CatmullRom8(float p0, float p1, float p2, float p3, float t)
 		+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
 }
 
+// 最大8点のカーブを t(0〜1) で評価する（interp 0 = 線形、1 = Catmull-Rom）
 float EvalCurve8(float curve[8], int count, int interp, float t)
 {
 	int c = clamp(count, 2, 8);
@@ -156,4 +160,27 @@ float EvalCurve8(float curve[8], int count, int interp, float t)
 		return CatmullRom8(curve[i0], curve[i], curve[i2], curve[i3], f);
 	}
 	return lerp(curve[i], curve[i + 1], f);
+}
+
+// 寿命の進み具合を 0（誕生）〜1（消滅）で返す
+float LifeRatio(Particle p)
+{
+	float total = max(p.age + p.life, 0.0001);
+	return saturate(p.age / total);
+}
+
+// 寿命の進み具合に応じたサイズ倍率を返す
+float EvalSizeCurve(EmitterData e, float tNorm)
+{
+	if (e.sizeCurveOn != 0)
+		return EvalCurve8(e.sizeCurve, e.sizeCurvePointCount, e.sizeCurveInterp, tNorm);
+
+	// カーブ無効時は Begin / Mid / End の3点を線形補間する
+	float3 keys = float3(e.sizeBegin, e.sizeMid, e.sizeEnd);
+	if (dot(keys, float3(1, 1, 1)) <= 0.0001)
+		keys = float3(1, 1, 1);
+
+	return (tNorm < 0.5)
+		? lerp(keys.x, keys.y, tNorm * 2.0)
+		: lerp(keys.y, keys.z, (tNorm - 0.5) * 2.0);
 }

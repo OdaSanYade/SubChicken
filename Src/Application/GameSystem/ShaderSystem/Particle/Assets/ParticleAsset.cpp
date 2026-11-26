@@ -220,7 +220,7 @@ std::string ParticleAsset::ToJsonString() const
 	p["targetY"] = targetY;
 	p["targetZ"] = targetZ;
 
-	// ---- Phase1 ----
+	// ---- サイズ・フェード・回転・カールノイズ・速度連動 ----
 	p["sizeBegin"] = sizeBegin;
 	p["sizeMid"] = sizeMid;
 	p["sizeEnd"] = sizeEnd;
@@ -235,7 +235,7 @@ std::string ParticleAsset::ToJsonString() const
 	p["velColorScale"] = velColorScale;
 	p["velSizeScale"] = velSizeScale;
 
-	// ---- Phase8c ----
+	// ---- サイズ／アルファのカーブ ----
 	p["sizeCurveOn"] = sizeCurveOn;
 	p["sizeCurve"] = nlohmann::json::array();
 	for (int i = 0; i < kMaxCurvePoints; ++i) p["sizeCurve"].push_back(sizeCurve[i]);
@@ -247,7 +247,7 @@ std::string ParticleAsset::ToJsonString() const
 	p["alphaCurvePointCount"] = alphaCurvePointCount;
 	p["alphaCurveInterp"] = alphaCurveInterp;
 
-	// ---- Phase2a ----
+	// ---- ストレッチビルボード・発生形状 ----
 	p["stretchOn"] = stretchOn;
 	p["stretchScale"] = stretchScale;
 	p["shapeType"] = shapeType;

@@ -60,27 +60,7 @@ VS_OUT main(uint id : SV_VertexID)
 
 	EmitterData e = g_emitters[emitterId];
 
-	float total = max(p.age + p.life, 0.0001);
-	float tNorm = saturate(p.age / total);
-
-    //  サイズカーブ
-	float curve;
-	if (e.sizeCurveOn != 0)
-	{
-		curve = EvalCurve8(e.sizeCurve, e.sizeCurvePointCount, e.sizeCurveInterp, tNorm);
-	}
-	else
-	{
-		float3 keys = float3(e.sizeBegin, e.sizeMid, e.sizeEnd);
-		if (dot(keys, float3(1, 1, 1)) <= 0.0001)
-			keys = float3(1, 1, 1);
-
-		curve = (tNorm < 0.5)
-			? lerp(keys.x, keys.y, tNorm * 2.0)
-			: lerp(keys.y, keys.z, (tNorm - 0.5) * 2.0);
-	}
-
-	float size = e.size * curve;
+	float size = e.size * EvalSizeCurve(e, LifeRatio(p));
 	size += e.cSizeGrow * p.age * 0.1;
 
     // 速度連動

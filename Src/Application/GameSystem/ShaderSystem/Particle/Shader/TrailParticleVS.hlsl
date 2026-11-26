@@ -39,8 +39,6 @@ struct VS_OUT
 	nointerpolation float4 form3 : FORM3;
 };
 
-#define TRAIL_POINTS 8
-
 // 履歴スロット k の位置を取り出す（無効なら w<0.5）
 float4 FetchHistory(uint particleIdx, int k, EmitterData e)
 {
@@ -85,22 +83,7 @@ VS_OUT main(uint id : SV_VertexID)
 		return o;
 
     // 本体VSと同じサイズカーブ
-	float total = max(p.age + p.life, 0.0001);
-	float tNorm = saturate(p.age / total);
-	float curve;
-	if (e.sizeCurveOn != 0)
-	{
-		// ★Phase8c カーブが有効ならこちらを使う
-		curve = EvalCurve8(e.sizeCurve, e.sizeCurvePointCount, e.sizeCurveInterp, tNorm);
-	}
-	else
-	{
-		float3 keys = float3(e.sizeBegin, e.sizeMid, e.sizeEnd);
-		if (dot(keys, float3(1, 1, 1)) <= 0.0001)
-			keys = float3(1, 1, 1);
-		curve = (tNorm < 0.5) ? lerp(keys.x, keys.y, tNorm * 2.0)
-			: lerp(keys.y, keys.z, (tNorm - 0.5) * 2.0);
-	}
+	float curve = EvalSizeCurve(e, LifeRatio(p));
 	float baseSize = e.size * curve * lerp(1.0 - saturate(e.sizeRandom), 1.0, p.seed);
 
 	float3 camRight = float3(g_view._11, g_view._21, g_view._31);
@@ -151,7 +134,7 @@ VS_OUT main(uint id : SV_VertexID)
 		o.viewDepth = length(g_camPos - worldPos);
 		o.clipPos = o.pos;
 		o.uv = float2(c.y * 0.5 + 0.5, tv);
-		o.texIndex = -1; // ★PSにリボンだと伝える
+		o.texIndex = -1; // PS にリボンとして描かせる
 		o.form1 = float4(0, max(e.formEdge, 0.02), 0, 0); // y = 幅方向のぼかし
 		o.color = p.color;
 		o.color.a *= (1.0 - tv) * saturate(e.trailFade);
